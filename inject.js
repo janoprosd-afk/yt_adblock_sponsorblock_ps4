@@ -56,48 +56,57 @@
   var skipTimeout = null;
   var skippedMap = {};  // UUID -> { count, firstSkipped, lastSkipped }
 
-  // Experimental V7-style aspect controls; isolated from AdBlock/SponsorBlock.
+  // Experimental aspect controls for PS4/Cobalt. Kept separate from AdBlock/SponsorBlock.
   var mhAspectMode = 0;
   var mhAspectNames = ['Original', '16:9', '2.40:1', 'Panorámico'];
-  var mhAspectRatios = [null, '16 / 9', '2.40 / 1', '2.20 / 1'];
+  var mhAspectRatios = [null, 16 / 9, 2.40, 2.20];
   var mhAspectPanel = null;
-  function mhApplyAspectMode(index) {
+  var mhAspectButton = null;
+
+  function mhApplyAspectMode(index, notify) {
     mhAspectMode = (index + mhAspectNames.length) % mhAspectNames.length;
     var video = document.querySelector('video');
     if (video) {
       if (mhAspectMode === 0) {
-        ['aspect-ratio','object-fit','width','height','max-width','max-height'].forEach(function(p) {
+        ['transform','transform-origin','object-fit'].forEach(function(p) {
           video.style.removeProperty(p);
         });
       } else {
-        video.style.setProperty('aspect-ratio', mhAspectRatios[mhAspectMode], 'important');
+        var sourceRatio = (video.videoWidth && video.videoHeight) ? video.videoWidth / video.videoHeight : (16 / 9);
+        var targetRatio = mhAspectRatios[mhAspectMode];
+        // Zoom only enough to fill the selected frame; let the player viewport clip the excess.
+        var zoom = Math.max(targetRatio / sourceRatio, sourceRatio / targetRatio);
+        if (!isFinite(zoom) || zoom < 1) zoom = 1;
+        video.style.setProperty('transform-origin', 'center center', 'important');
+        video.style.setProperty('transform', 'scale(' + zoom.toFixed(4) + ')', 'important');
         video.style.setProperty('object-fit', 'cover', 'important');
-        video.style.setProperty('width', '100vw', 'important');
-        video.style.setProperty('height', '100vh', 'important');
-        video.style.setProperty('max-width', 'none', 'important');
-        video.style.setProperty('max-height', 'none', 'important');
       }
     }
     var status = document.getElementById('mh-aspect-status');
     if (status) status.textContent = 'Formato: ' + mhAspectNames[mhAspectMode];
     var buttons = document.querySelectorAll('#mh-aspect-panel button[data-mode]');
     for (var i = 0; i < buttons.length; i++) {
-      buttons[i].style.outline = Number(buttons[i].getAttribute('data-mode')) === mhAspectMode ? '3px solid #fff' : 'none';
-      buttons[i].setAttribute('aria-pressed', Number(buttons[i].getAttribute('data-mode')) === mhAspectMode ? 'true' : 'false');
+      var active = Number(buttons[i].getAttribute('data-mode')) === mhAspectMode;
+      buttons[i].style.outline = active ? '3px solid #fff' : 'none';
+      buttons[i].setAttribute('aria-pressed', active ? 'true' : 'false');
     }
-    showToast('Formato de imagen', mhAspectNames[mhAspectMode]);
+    if (notify !== false) showToast('Formato de imagen', mhAspectNames[mhAspectMode]);
   }
+
   function mhCloseAspectPanel() {
     if (mhAspectPanel && mhAspectPanel.parentNode) mhAspectPanel.parentNode.removeChild(mhAspectPanel);
     mhAspectPanel = null;
+    if (mhAspectButton) mhAspectButton.focus();
   }
+
   function mhOpenAspectPanel() {
     if (mhAspectPanel) { mhCloseAspectPanel(); return; }
+    if (!document.body) return;
     var panel = document.createElement('div');
     panel.id = 'mh-aspect-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Formato de imagen');
-    panel.style.cssText = 'position:fixed;left:28px;bottom:28px;z-index:2147483646;padding:18px 22px;background:rgba(15,15,15,.97);color:#fff;border:2px solid #fff;border-radius:10px;font:bold 20px Arial,sans-serif;min-width:300px;box-shadow:0 4px 24px #000;';
+    panel.style.cssText = 'position:fixed;right:28px;bottom:82px;z-index:2147483646;padding:18px 22px;background:rgba(15,15,15,.97);color:#fff;border:2px solid #fff;border-radius:10px;font:bold 20px Arial,sans-serif;min-width:300px;box-shadow:0 4px 24px #000;';
     var title = document.createElement('div');
     title.textContent = 'Formato de imagen';
     title.style.marginBottom = '12px';
@@ -122,7 +131,7 @@
       })(i);
     }
     var hint = document.createElement('div');
-    hint.textContent = 'Flechas: cambiar formato · X: seleccionar · O: cerrar';
+    hint.textContent = '← / →: cambiar formato · X / Enter: elegir · O: cerrar';
     hint.style.cssText = 'margin-top:10px;font-size:14px;font-weight:normal;color:#ddd;';
     panel.appendChild(hint);
     document.body.appendChild(panel);
@@ -130,15 +139,25 @@
     var selected = panel.querySelector('button[data-mode="' + mhAspectMode + '"]');
     if (selected && selected.focus) selected.focus();
   }
+
+  function mhEnsureAspectButton() {
+    if (!document.body || document.getElementById('mh-aspect-open')) return;
+    var button = document.createElement('button');
+    button.id = 'mh-aspect-open';
+    button.type = 'button';
+    button.textContent = 'Formato ▸';
+    button.setAttribute('aria-label', 'Abrir formato de imagen');
+    button.tabIndex = 0;
+    button.style.cssText = 'position:fixed;right:28px;bottom:28px;z-index:2147483645;padding:10px 16px;background:rgba(15,15,15,.92);color:#fff;border:2px solid #ddd;border-radius:8px;font:bold 18px Arial,sans-serif;';
+    button.addEventListener('click', mhOpenAspectPanel);
+    document.body.appendChild(button);
+    mhAspectButton = button;
+  }
+
   document.addEventListener('keydown', function(event) {
+    if (!mhAspectPanel) return;
     var key = event.key || '';
     var code = event.keyCode || event.which || 0;
-    if ((key === 'f' || key === 'F' || code === 70) && !event.ctrlKey && !event.altKey) {
-      if (event.preventDefault) event.preventDefault();
-      if (event.stopPropagation) event.stopPropagation();
-      mhOpenAspectPanel(); return;
-    }
-    if (!mhAspectPanel) return;
     if (key === 'ArrowLeft' || key === 'ArrowRight' || code === 37 || code === 39) {
       if (event.preventDefault) event.preventDefault();
       if (event.stopPropagation) event.stopPropagation();
@@ -150,11 +169,9 @@
     if (key === 'Escape' || key === 'Backspace' || key === 'o' || key === 'O' || code === 27 || code === 8 || code === 79) {
       if (event.preventDefault) event.preventDefault();
       if (event.stopPropagation) event.stopPropagation();
-      mhCloseAspectPanel(); return;
+      mhCloseAspectPanel();
     }
-    // Do not intercept Enter: native button activation lets the focused preset be selected.
   }, true);
-  // F is a temporary development shortcut. Focusable preset buttons are the first step toward DS4 navigation.
 
   function getVideoId() {
     try {
