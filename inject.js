@@ -66,21 +66,25 @@
     var video = document.querySelector('video');
     if (video) {
       if (mhAspectMode === 0) {
-        video.style.removeProperty('aspect-ratio');
-        video.style.removeProperty('object-fit');
-        video.style.removeProperty('width');
-        video.style.removeProperty('height');
-        video.style.removeProperty('max-width');
-        video.style.removeProperty('max-height');
+        ['aspect-ratio','object-fit','width','height','max-width','max-height'].forEach(function(p) {
+          video.style.removeProperty(p);
+        });
       } else {
         video.style.setProperty('aspect-ratio', mhAspectRatios[mhAspectMode], 'important');
         video.style.setProperty('object-fit', 'cover', 'important');
-        video.style.setProperty('max-width', '100vw', 'important');
-        video.style.setProperty('max-height', '100vh', 'important');
+        video.style.setProperty('width', '100vw', 'important');
+        video.style.setProperty('height', '100vh', 'important');
+        video.style.setProperty('max-width', 'none', 'important');
+        video.style.setProperty('max-height', 'none', 'important');
       }
     }
     var status = document.getElementById('mh-aspect-status');
     if (status) status.textContent = 'Formato: ' + mhAspectNames[mhAspectMode];
+    var buttons = document.querySelectorAll('#mh-aspect-panel button[data-mode]');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].style.outline = Number(buttons[i].getAttribute('data-mode')) === mhAspectMode ? '3px solid #fff' : 'none';
+      buttons[i].setAttribute('aria-pressed', Number(buttons[i].getAttribute('data-mode')) === mhAspectMode ? 'true' : 'false');
+    }
     showToast('Formato de imagen', mhAspectNames[mhAspectMode]);
   }
   function mhCloseAspectPanel() {
@@ -91,7 +95,9 @@
     if (mhAspectPanel) { mhCloseAspectPanel(); return; }
     var panel = document.createElement('div');
     panel.id = 'mh-aspect-panel';
-    panel.style.cssText = 'position:fixed;left:28px;bottom:28px;z-index:2147483646;padding:18px 22px;background:rgba(15,15,15,.96);color:#fff;border:2px solid #fff;border-radius:10px;font:bold 20px Arial,sans-serif;min-width:300px;box-shadow:0 4px 24px #000;';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Formato de imagen');
+    panel.style.cssText = 'position:fixed;left:28px;bottom:28px;z-index:2147483646;padding:18px 22px;background:rgba(15,15,15,.97);color:#fff;border:2px solid #fff;border-radius:10px;font:bold 20px Arial,sans-serif;min-width:300px;box-shadow:0 4px 24px #000;';
     var title = document.createElement('div');
     title.textContent = 'Formato de imagen';
     title.style.marginBottom = '12px';
@@ -99,11 +105,30 @@
     status.id = 'mh-aspect-status';
     status.textContent = 'Formato: ' + mhAspectNames[mhAspectMode];
     status.style.marginBottom = '12px';
+    panel.appendChild(title);
+    panel.appendChild(status);
+    for (var i = 0; i < mhAspectNames.length; i++) {
+      (function(index) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = mhAspectNames[index];
+        button.setAttribute('data-mode', String(index));
+        button.setAttribute('aria-pressed', index === mhAspectMode ? 'true' : 'false');
+        button.tabIndex = 0;
+        button.style.cssText = 'display:block;width:100%;margin:6px 0;padding:10px 12px;background:#252525;color:#fff;border:1px solid #aaa;border-radius:5px;font:bold 18px Arial,sans-serif;text-align:left;';
+        if (index === mhAspectMode) button.style.outline = '3px solid #fff';
+        button.addEventListener('click', function() { mhApplyAspectMode(index); });
+        panel.appendChild(button);
+      })(i);
+    }
     var hint = document.createElement('div');
-    hint.textContent = '← → cambiar   X/Enter cerrar   O/Esc cerrar';
-    hint.style.cssText = 'font-size:15px;font-weight:normal;color:#ddd;';
-    panel.appendChild(title); panel.appendChild(status); panel.appendChild(hint);
-    document.body.appendChild(panel); mhAspectPanel = panel;
+    hint.textContent = 'Flechas: cambiar formato · X: seleccionar · O: cerrar';
+    hint.style.cssText = 'margin-top:10px;font-size:14px;font-weight:normal;color:#ddd;';
+    panel.appendChild(hint);
+    document.body.appendChild(panel);
+    mhAspectPanel = panel;
+    var selected = panel.querySelector('button[data-mode="' + mhAspectMode + '"]');
+    if (selected && selected.focus) selected.focus();
   }
   document.addEventListener('keydown', function(event) {
     var key = event.key || '';
@@ -117,20 +142,19 @@
     if (key === 'ArrowLeft' || key === 'ArrowRight' || code === 37 || code === 39) {
       if (event.preventDefault) event.preventDefault();
       if (event.stopPropagation) event.stopPropagation();
-      mhApplyAspectMode(mhAspectMode + ((key === 'ArrowLeft' || code === 37) ? -1 : 1)); return;
+      mhApplyAspectMode(mhAspectMode + ((key === 'ArrowLeft' || code === 37) ? -1 : 1));
+      var active = document.querySelector('#mh-aspect-panel button[data-mode="' + mhAspectMode + '"]');
+      if (active && active.focus) active.focus();
+      return;
     }
     if (key === 'Escape' || key === 'Backspace' || key === 'o' || key === 'O' || code === 27 || code === 8 || code === 79) {
       if (event.preventDefault) event.preventDefault();
       if (event.stopPropagation) event.stopPropagation();
       mhCloseAspectPanel(); return;
     }
-    if (key === 'Enter' || key === 'x' || key === 'X' || code === 13 || code === 88) {
-      if (event.preventDefault) event.preventDefault();
-      if (event.stopPropagation) event.stopPropagation();
-      mhCloseAspectPanel();
-    }
+    // Do not intercept Enter: native button activation lets the focused preset be selected.
   }, true);
-  // Shortcut: F opens the menu; Circle/Back or Escape closes it.
+  // F is a temporary development shortcut. Focusable preset buttons are the first step toward DS4 navigation.
 
   function getVideoId() {
     try {
