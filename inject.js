@@ -295,12 +295,15 @@
 
   function attachVideo() {
     detachVideo();
+    mhEnsureAspectButton();
     var video = document.querySelector('video');
     if (!video) {
       setTimeout(attachVideo, 200);
       return;
     }
     currentVideo = video;
+    mhApplyAspectMode(mhAspectMode, false);
+    currentVideo.addEventListener('loadedmetadata', function() { mhApplyAspectMode(mhAspectMode, false); });
     currentVideo.addEventListener('play', onScheduleSkip);
     currentVideo.addEventListener('pause', onScheduleSkip);
     currentVideo.addEventListener('timeupdate', onScheduleSkip);
