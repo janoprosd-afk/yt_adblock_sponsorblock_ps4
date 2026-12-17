@@ -293,7 +293,7 @@ bool ensure_js_payload_loaded() {
         "    status.textContent = 'Formato: ' + mhAspectNames[mhAspectMode];\n"
         "    status.style.marginBottom = '12px';\n"
         "    var hint = document.createElement('div');\n"
-        "    hint.textContent = '← → cambiar   X/Enter aplicar   O/Esc cerrar';\n"
+        "    hint.textContent = '← → cambiar   X/Enter cerrar   O/Esc cerrar';\n"
         "    hint.style.cssText = 'font-size:15px;font-weight:normal;color:#ddd;';\n"
         "    panel.appendChild(title); panel.appendChild(status); panel.appendChild(hint);\n"
         "    document.body.appendChild(panel); mhAspectPanel = panel;\n"
