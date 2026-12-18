@@ -199,9 +199,8 @@ extern "C" void my_HTMLScriptExecute(void* self, long arg2, uint64_t arg3,
   mh_log("[hook] INJECTING payload=%zu bytes header=%p\n",
          payload.size(), cloned_header);
 
-  // Let Cobalt process the original script before injecting our independent payload.
-  sceKernelUsleep(3 * 1000 * 1000);
-
+  // Do not sleep on Cobalt's script-execution thread: the payload already
+  // waits for DOM/video readiness via its heartbeat and mutation observer.
   // Execute our injected JS payload as a separate trusted/internal script.
   g_execute_reentry = true;
   g_real_Execute(self,
