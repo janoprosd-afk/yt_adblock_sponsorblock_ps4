@@ -187,28 +187,34 @@ extern "C" void my_HTMLScriptExecute(void* self, long arg2, uint64_t arg3,
   void* cloned_header = storage->header.data();
   g_live_injections.push_back(std::move(storage));
 
+  mh_log("[hook] preserving original script before payload injection\n");
+
+  // Preserve the script that triggered the hook. The previous experimental
+  // implementation replaced this first script with our payload, which could
+  // interfere with Cobalt/YouTube initialization.
+  g_execute_reentry = true;
+  g_real_Execute(self, arg2, arg3, is_external);
+  g_execute_reentry = false;
+
   mh_log("[hook] INJECTING payload=%zu bytes header=%p\n",
          payload.size(), cloned_header);
 
-  // Delay before injection so the Cobalt engine can settle
+  // Let Cobalt process the original script before injecting our independent payload.
   sceKernelUsleep(3 * 1000 * 1000);
 
-  // Execute our injected JS payload (same approach as working GitHub version)
+  // Execute our injected JS payload as a separate trusted/internal script.
   g_execute_reentry = true;
   g_real_Execute(self,
                  static_cast<long>(reinterpret_cast<uintptr_t>(cloned_header)),
                  arg3,
-                 0);  // is_external=0 → trusted/internal script
+                 0);
   g_execute_reentry = false;
 
   g_direct_injection_done = true;
-  mh_log("[hook] INJECT OK — JS executed, slot switched to ret gadget\n");
+  mh_log("[hook] INJECT COMPLETE; original script was preserved\n");
 
-  // Note: thunk's tramp_slot was set to ret_gadget at the top of this function.
-  // When we return, the thunk will JMP to the ret gadget (just a RET instruction)
-  // instead of jumping to the trampoline. This prevents double-execution.
-  // The original script for this first call does NOT run — only our injected JS.
-  // All subsequent calls (g_direct_injection_done=true) run the original once.
+  // The thunk's post-callback JMP targets the RET gadget, so the original
+  // callback is not executed a second time. Subsequent calls pass through.
   return;
 }
 
